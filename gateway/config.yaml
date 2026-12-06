@@ -4,7 +4,7 @@
 # Trocar o modelo físico de uma capacidade = mudar o campo `model` do destino aqui e
 # reiniciar só o gateway: docker compose restart gateway.
 #
-# Cada capacidade tem até três destinos (ver ADRs 0002, 0004 e 0005):
+# Cada capacidade tem até três destinos (ver ADRs 0004, 0005 e 0007):
 #   <capacidade>           primário (modelo large)
 #   <capacidade>-backup    fallback técnico: large equivalente no outro provider
 #   <capacidade>-economy   fallback com modelo fraco (mini), só onde o produto aceita
