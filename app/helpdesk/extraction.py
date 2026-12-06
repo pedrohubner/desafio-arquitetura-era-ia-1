@@ -9,12 +9,16 @@ ORDER_FORMAT = re.compile(r"^#\d{6}$")
 
 
 class OrderExtractor:
-    def __init__(self, gateway: LLMGateway, capability: str):
+    """F4: síncrono. Alimenta automação sem revisão humana: sem fallback para modelo fraco (ADR 0005)."""
+
+    def __init__(self, gateway: LLMGateway, capability: str, timeout: float):
         self._gateway = gateway
         self._capability = capability
+        self._timeout = timeout
 
-    def extract(self, ticket: TicketInput) -> OrderData:
-        data = json.loads(self._gateway.complete(self._capability, "extract", ticket.text))
+    async def extract(self, ticket: TicketInput) -> OrderData:
+        answer = await self._gateway.complete(self._capability, "extract", ticket.text, self._timeout)
+        data = json.loads(answer)
         order_number = data.get("order_number")
         if order_number is not None and not ORDER_FORMAT.match(order_number):
             raise InvalidModelOutput("Número de pedido em formato inválido")

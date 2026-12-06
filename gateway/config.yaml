@@ -1,43 +1,151 @@
-# AI Gateway (LiteLLM Proxy). A aplicação só conhece os nomes lógicos (model_name).
-# Trocar o modelo físico de uma capacidade = mudar `model` aqui e reiniciar só o gateway.
-# Preços por token tirados do README do provider simulado (sem eles o custo é zero e o orçamento nunca estoura).
+# AI Gateway (LiteLLM Proxy): a aplicação só conhece os nomes lógicos das capacidades
+# (classify-ticket, suggest-reply, summarize-topics, extract-order).
+#
+# Trocar o modelo físico de uma capacidade = mudar o campo `model` do destino aqui e
+# reiniciar só o gateway: docker compose restart gateway.
+#
+# Cada capacidade tem até três destinos (ver ADRs 0002, 0004 e 0005):
+#   <capacidade>           primário (modelo large)
+#   <capacidade>-backup    fallback técnico: large equivalente no outro provider
+#   <capacidade>-economy   fallback com modelo fraco (mini), só onde o produto aceita
+#
+# Preços por token tirados do README do provider simulado: sem eles o LiteLLM calcula
+# custo zero e nenhum orçamento estoura.
 
 model_list:
+
+  # ---- classify-ticket ----
+  # primário
   - model_name: classify-ticket
     litellm_params:
       model: openai/gpt-fake-large
       api_base: http://provider-fake:8090/openai/v1
       api_key: os.environ/FAKE_OPENAI_KEY
-      input_cost_per_token: 0.0000025
-      output_cost_per_token: 0.00001
+      timeout: 3
+      input_cost_per_token: 0.00000250
+      output_cost_per_token: 0.00001000
+  # fallback técnico: modelo equivalente no outro provider
+  - model_name: classify-ticket-backup
+    litellm_params:
+      model: anthropic/claude-fake-large
+      api_base: http://provider-fake:8090/anthropic
+      api_key: os.environ/FAKE_ANTHROPIC_KEY
+      timeout: 3
+      input_cost_per_token: 0.00000300
+      output_cost_per_token: 0.00001500
+  # fallback com modelo fraco (decisão de produto, ver ADR 0005)
+  - model_name: classify-ticket-economy
+    litellm_params:
+      model: anthropic/claude-fake-mini
+      api_base: http://provider-fake:8090/anthropic
+      api_key: os.environ/FAKE_ANTHROPIC_KEY
+      timeout: 3
+      input_cost_per_token: 0.00000080
+      output_cost_per_token: 0.00000400
 
+  # ---- suggest-reply ----
+  # primário
   - model_name: suggest-reply
     litellm_params:
       model: anthropic/claude-fake-large
       api_base: http://provider-fake:8090/anthropic
       api_key: os.environ/FAKE_ANTHROPIC_KEY
-      input_cost_per_token: 0.000003
-      output_cost_per_token: 0.000015
+      timeout: 30
+      stream_timeout: 4
+      input_cost_per_token: 0.00000300
+      output_cost_per_token: 0.00001500
+  # fallback técnico: modelo equivalente no outro provider
+  - model_name: suggest-reply-backup
+    litellm_params:
+      model: openai/gpt-fake-large
+      api_base: http://provider-fake:8090/openai/v1
+      api_key: os.environ/FAKE_OPENAI_KEY
+      timeout: 30
+      stream_timeout: 4
+      input_cost_per_token: 0.00000250
+      output_cost_per_token: 0.00001000
+  # fallback com modelo fraco (decisão de produto, ver ADR 0005)
+  - model_name: suggest-reply-economy
+    litellm_params:
+      model: openai/gpt-fake-mini
+      api_base: http://provider-fake:8090/openai/v1
+      api_key: os.environ/FAKE_OPENAI_KEY
+      timeout: 30
+      stream_timeout: 4
+      input_cost_per_token: 0.00000015
+      output_cost_per_token: 0.00000060
 
+  # ---- summarize-topics ----
+  # primário
   - model_name: summarize-topics
     litellm_params:
       model: anthropic/claude-fake-large
       api_base: http://provider-fake:8090/anthropic
       api_key: os.environ/FAKE_ANTHROPIC_KEY
-      input_cost_per_token: 0.000003
-      output_cost_per_token: 0.000015
+      timeout: 25
+      input_cost_per_token: 0.00000300
+      output_cost_per_token: 0.00001500
+  # fallback técnico: modelo equivalente no outro provider
+  - model_name: summarize-topics-backup
+    litellm_params:
+      model: openai/gpt-fake-large
+      api_base: http://provider-fake:8090/openai/v1
+      api_key: os.environ/FAKE_OPENAI_KEY
+      timeout: 25
+      input_cost_per_token: 0.00000250
+      output_cost_per_token: 0.00001000
+  # fallback com modelo fraco (decisão de produto, ver ADR 0005)
+  - model_name: summarize-topics-economy
+    litellm_params:
+      model: openai/gpt-fake-mini
+      api_base: http://provider-fake:8090/openai/v1
+      api_key: os.environ/FAKE_OPENAI_KEY
+      timeout: 25
+      input_cost_per_token: 0.00000015
+      output_cost_per_token: 0.00000060
 
+  # ---- extract-order ----
+  # primário
   - model_name: extract-order
     litellm_params:
       model: openai/gpt-fake-large
       api_base: http://provider-fake:8090/openai/v1
       api_key: os.environ/FAKE_OPENAI_KEY
-      input_cost_per_token: 0.0000025
-      output_cost_per_token: 0.00001
+      timeout: 3
+      input_cost_per_token: 0.00000250
+      output_cost_per_token: 0.00001000
+  # fallback técnico: modelo equivalente no outro provider
+  - model_name: extract-order-backup
+    litellm_params:
+      model: anthropic/claude-fake-large
+      api_base: http://provider-fake:8090/anthropic
+      api_key: os.environ/FAKE_ANTHROPIC_KEY
+      timeout: 3
+      input_cost_per_token: 0.00000300
+      output_cost_per_token: 0.00001500
 
 litellm_settings:
-  num_retries: 0
   drop_params: true
+
+router_settings:
+  # Retries só no gateway (o SDK da aplicação roda com max_retries=0): ver ADR 0004.
+  # Máximo de 2 tentativas por destino (1 + 1 retry, com backoff exponencial do LiteLLM).
+  num_retries: 1
+  # Erros que não se resolvem tentando de novo no mesmo destino vão direto para o fallback.
+  retry_policy:
+    InternalServerErrorRetries: 1
+    RateLimitErrorRetries: 1
+    TimeoutErrorRetries: 0
+    BadRequestErrorRetries: 0
+    AuthenticationErrorRetries: 0
+    ContentPolicyViolationErrorRetries: 0
+  # Sem circuit breaker (fora de escopo): cada requisição segue a mesma cadeia, de forma determinística.
+  disable_cooldowns: true
+  fallbacks:
+    - classify-ticket: [classify-ticket-backup, classify-ticket-economy]
+    - suggest-reply: [suggest-reply-backup, suggest-reply-economy]
+    - summarize-topics: [summarize-topics-backup, summarize-topics-economy]
+    - extract-order: [extract-order-backup]
 
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY

@@ -2,6 +2,22 @@
   {
     "key_alias": "helpdesk-app",
     "key": "env:HELPDESK_GATEWAY_KEY",
-    "models": ["classify-ticket", "suggest-reply", "summarize-topics", "extract-order"]
+    "models": ["classify-ticket", "suggest-reply", "summarize-topics", "extract-order"],
+    "max_budget": 200,
+    "budget_duration": "30d",
+    "rpm_limit": 600
+  },
+  {
+    "key_alias": "demo-budget",
+    "key": "sk-demo-budget-0001",
+    "models": ["classify-ticket"],
+    "max_budget": 0.0001,
+    "spend": 0
+  },
+  {
+    "key_alias": "demo-rpm",
+    "key": "sk-demo-rpm-0001",
+    "models": ["classify-ticket"],
+    "rpm_limit": 2
   }
 ]

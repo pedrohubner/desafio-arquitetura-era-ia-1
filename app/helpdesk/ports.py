@@ -1,5 +1,6 @@
 """Portas: o que o núcleo do helpdesk precisa do mundo de fora, sem saber quem entrega."""
 
+from collections.abc import AsyncIterator
 from datetime import date
 from typing import Protocol
 
@@ -9,11 +10,15 @@ from .schemas import Ticket
 class LLMGateway(Protocol):
     """Pede uma capacidade lógica (ex.: classify-ticket) ao AI Gateway.
 
-    Quem escolhe provider e modelo físico é a infraestrutura, não a aplicação.
-    Falhas de entrega chegam como errors.ModelUnavailable.
+    Quem escolhe provider, modelo físico, retries e fallback é a infraestrutura, não a aplicação.
+    `timeout` é o orçamento de latência de quem chama. Falhas chegam como errors.ModelUnavailable.
     """
 
-    def complete(self, capability: str, task: str, content: str) -> str: ...
+    async def complete(self, capability: str, task: str, content: str, timeout: float) -> str: ...
+
+    def stream(self, capability: str, task: str, content: str, timeout: float) -> AsyncIterator[str]:
+        """Entrega o texto em trechos, à medida que é gerado."""
+        ...
 
 
 class TicketSource(Protocol):
