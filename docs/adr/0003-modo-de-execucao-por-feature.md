@@ -33,12 +33,12 @@ Streaming SSE (`Content-Type: text/event-stream`): eventos `data: {"chunk": ...}
 ### F3 Relatório de temas: assíncrono (Asynchronous Request-Reply)
 
 - Alguém está esperando agora? Não: quem pede é um painel interno, ninguém fica olhando para ele.
-- Cabe no orçamento? Não: 34 lotes de ~10 s; mesmo em paralelo leva ~55 s, acima dos 30 s da borda.
+- Cabe no orçamento? Não de forma confiável: o tempo cresce com o período pedido (é entrada do usuário) e com a saúde dos providers. Com os 34 lotes do mês em paralelo leva ~11 s no modo normal, mas ~26 s com o primário travado e até ~48 s para descobrir que nenhum provider responde: acima dos 30 s da borda. Responder síncrono "porque hoje cabe" seria acertar o requisito por acidente.
 - Consumível aos poucos? Não: o relatório só vale completo (as contagens somam os lotes).
 
 `POST /reports/topics` valida o período e responde `202 Accepted` em milissegundos com `Location: /reports/topics/status/{id}` e `Retry-After: 5`. O status responde `200` com `pending`, `running` (com `progress`, ex.: `2400/5000`) ou `failed` (com `reason`), e `303 See Other` para `/reports/topics/{id}` quando o estado é `done`. O painel não expõe callback, por isso polling e não webhook. Streaming foi descartado: manteria a conexão aberta por quase um minuto sem nada útil para mostrar.
 
-Os lotes rodam em paralelo (até 8 chamadas simultâneas) e são agregados na ordem original, para o resultado ser idêntico ao da v1. Um lote que falha (depois dos fallbacks do gateway) cancela os demais e leva a tarefa a `failed`. Prazo total da tarefa: 600 s; ao estourar, `failed` (nunca fica presa em `running`). O estado fica em memória do processo: sobreviver a reinício está fora do escopo, e por isso não há fila nem banco extra.
+Os lotes rodam em paralelo (até 34 chamadas simultâneas, o mês inteiro numa rodada) e são agregados na ordem original, para o resultado ser idêntico ao da v1. Um lote que falha (depois dos fallbacks do gateway) cancela os demais e leva a tarefa a `failed`. Prazo total da tarefa: 55 s; ao estourar, `failed` (nunca fica presa em `running`). O prazo cabe na cadeia do gateway: 15 s por destino × 3 destinos = 45 s no pior caso por lote. Medido: `done` em 11 s (normal), 26 s (primário travado), 27 s (primário lento); `failed` em 48 s com os dois providers travados e em ~7 s com os dois em `error_500`. O estado fica em memória do processo: sobreviver a reinício está fora do escopo, e por isso não há fila nem banco extra.
 
 ### F4 Extrair dados do pedido: síncrono, com timeout
 

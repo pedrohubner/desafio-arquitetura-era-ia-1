@@ -89,9 +89,10 @@ curl -s localhost:8000/health
 
 A primeira subida baixa a imagem do LiteLLM (~1,2 GB) e espera o gateway provisionar as chaves virtuais (o healthcheck dele só fica verde depois disso).
 
-Dependências dos testes e da métrica (uma vez):
+Dependências dos testes e da métrica (uma vez, de preferência num ambiente virtual):
 
 ```bash
+python3 -m venv .venv && . .venv/bin/activate
 python3 -m pip install -r tests/requirements.txt -r metrics/requirements.txt
 ```
 
@@ -101,10 +102,16 @@ Testes de caracterização (pela borda, contra o compose; ~1 min). Nas tags `v1-
 python3 -m pytest tests/characterization -q
 ```
 
-Testes de aceitação da `main` (fluxos, fallback, timeout e resiliência pelo provider simulado; ~4 min):
+Testes de aceitação da `main` (fluxos, fallback, timeout e resiliência pelo provider simulado; ~5 min):
 
 ```bash
 python3 -m pytest tests/acceptance -q
+```
+
+Testes de unidade (sem compose): saídas de modelo fora do contrato, que o provider simulado não produz, viram `502` explicado e nunca `500`:
+
+```bash
+python3 -m pytest tests/unit -q
 ```
 
 Métrica de acoplamento (grava `metrics/results/<nome>.csv` e `<nome>.png`):
@@ -127,7 +134,7 @@ Comparação `large` × `mini` usada no ADR 0005 (chama o provider simulado dire
 python3 scripts/compare_models.py
 ```
 
-Arquivos além da estrutura obrigatória: `gateway/start.sh` e `gateway/bootstrap_keys.py` (sobem o LiteLLM e criam as chaves de `gateway/keys.json`), `tests/acceptance/` (testes da `main`), `scripts/compare_models.py` e `docs/evidence/`. Serviços no compose além de `app` e `gateway`: só `gateway-db` (ADR 0006).
+Arquivos além da estrutura obrigatória: `gateway/start.sh` e `gateway/bootstrap_keys.py` (sobem o LiteLLM e criam as chaves de `gateway/keys.json`), `tests/acceptance/` e `tests/unit/` (testes da `main`), `scripts/compare_models.py` e `docs/evidence/`. Serviços no compose além de `app` e `gateway`: só `gateway-db` (ADR 0006).
 
 ## Métrica
 
@@ -172,7 +179,7 @@ A aplicação conhece só a primeira coluna. Os destinos ficam em `gateway/confi
 | `summarize-topics` | F3 Relatório de temas | `anthropic/claude-fake-large` | `openai/gpt-fake-large` | aceita: `openai/gpt-fake-mini` | primário 2, fallback técnico 2, modelo fraco 2 |
 | `extract-order` | F4 Extrair dados do pedido | `openai/gpt-fake-large` | `anthropic/claude-fake-large` | **não aceita**: falha explícita | primário 2, fallback técnico 2 |
 
-As 2 tentativas valem para `500` e `429` (1 tentativa + 1 retry com backoff, no gateway). Um timeout conta 1 tentativa e vai direto ao próximo destino. O SDK da aplicação não repete nada (`max_retries=0`). Timeout por tentativa: 3 s em `classify-ticket` e `extract-order`, 25 s em `summarize-topics`, 4 s até o primeiro trecho em `suggest-reply` (ADR 0004).
+As 2 tentativas valem para `500` e `429` (1 tentativa + 1 retry com backoff, no gateway). Um timeout conta 1 tentativa e vai direto ao próximo destino. O SDK da aplicação não repete nada (`max_retries=0`). Timeout por tentativa: 3 s em `classify-ticket` e `extract-order`, 15 s em `summarize-topics`, 4 s até o primeiro trecho em `suggest-reply` (ADR 0004).
 
 ## Tabela de fallback
 
@@ -240,7 +247,7 @@ curl -s localhost:8000/reports/topics/<id>
 curl -sL localhost:8000/reports/topics/status/<id>
 ```
 
-`200 {"start": "2026-08-01", "end": "2026-08-31", "total_tickets": 5000, "topics": [...]}`. O mês inteiro fica pronto em ~55 s (34 lotes, até 8 em paralelo). Período inválido (`start` depois de `end`) é recusado na hora com `422`.
+`200 {"start": "2026-08-01", "end": "2026-08-31", "total_tickets": 5000, "topics": [...]}`. O mês inteiro fica pronto em ~11 s (34 lotes em paralelo); se a tarefa não consegue terminar, chega a `failed` em até 55 s. Período inválido (`start` depois de `end`) é recusado na hora com `422`.
 
 ### F4 Extrair dados do pedido: síncrono (~1,1 s; timeout explícito)
 

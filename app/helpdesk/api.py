@@ -1,6 +1,7 @@
 """Camada HTTP: rotas, modo de entrega de cada feature e tradução dos erros do domínio em status."""
 
 import json
+import logging
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
@@ -11,6 +12,8 @@ from .extraction import OrderExtractor
 from .report_jobs import ReportJobs
 from .schemas import Classification, OrderData, PeriodInput, TicketInput, TopicsReport
 from .suggestion import ReplySuggester
+
+logger = logging.getLogger(__name__)
 
 RETRY_AFTER_SECONDS = 5
 STREAM_INTERRUPTED = "A geração foi interrompida"
@@ -107,8 +110,9 @@ async def _suggestion_events(ticket_id: str, first: str, chunks):
     try:
         async for chunk in chunks:
             yield _sse({"chunk": chunk})
-    except ModelUnavailable:
+    except Exception:  # noqa: BLE001 - ModelUnavailable ou qualquer falha inesperada
         # O status 200 já foi enviado: a falha vira um evento dentro do próprio stream.
+        logger.exception("sugestão interrompida no meio do stream (ticket %s)", ticket_id)
         yield _sse({"ticket_id": ticket_id, "message": STREAM_INTERRUPTED}, event="error")
         return
     yield _sse({"ticket_id": ticket_id}, event="end")

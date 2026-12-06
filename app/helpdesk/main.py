@@ -27,8 +27,11 @@ app = create_app(
     suggester=ReplySuggester(gateway, capability="suggest-reply", timeout=12),
     extractor=OrderExtractor(gateway, capability="extract-order", timeout=12),
     report_jobs=ReportJobs(
+        # Todos os lotes do mês (34) em paralelo: ~12 s no modo normal. Pior caso por lote no gateway
+        # (primário, backup e economy travados): 3 × 15 s = 45 s, dentro do prazo da tarefa.
         TopicsReporter(gateway, capability="summarize-topics", tickets=tickets,
-                       tickets_per_call=150, parallel_calls=8, timeout=90),
-        deadline=600,
+                       tickets_per_call=150, parallel_calls=34, timeout=50),
+        # Prazo total: uma tarefa que não consegue terminar chega a failed em até ~55 s (requisito: 60 s).
+        deadline=55,
     ),
 )

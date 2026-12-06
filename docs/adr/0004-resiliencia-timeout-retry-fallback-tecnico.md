@@ -21,10 +21,10 @@ Opção 3. Cada mecanismo e onde ele mora:
 | mecanismo | onde | configuração |
 |---|---|---|
 | retry | gateway | `router_settings.num_retries: 1` e `retry_policy`: 500 e 429 repetem 1 vez (2 tentativas no destino), com o backoff exponencial do LiteLLM (~0,5 a 1,5 s entre tentativas, visível nos `ts` de `/admin/calls`); timeout, 400 e 401 não repetem no mesmo destino |
-| timeout por tentativa | gateway | `timeout` por destino em `gateway/config.yaml`: 3 s em `classify-ticket` e `extract-order` (normal ~1,2 s), 25 s em `summarize-topics` (normal ~10 s), 30 s em `suggest-reply` com `stream_timeout: 4` até o primeiro trecho |
+| timeout por tentativa | gateway | `timeout` por destino em `gateway/config.yaml`: 3 s em `classify-ticket` e `extract-order` (normal ~1,2 s), 15 s em `summarize-topics` (normal ~10 s), 30 s em `suggest-reply` com `stream_timeout: 4` até o primeiro trecho |
 | fallback técnico | gateway | `router_settings.fallbacks`: cada capacidade cai para `<capacidade>-backup`, o modelo large equivalente no outro provider |
 | sem retry no cliente | aplicação | `AsyncOpenAI(max_retries=0)` em `adapters/gateway.py`: o SDK não repete, para não multiplicar as tentativas do gateway |
-| orçamento total de latência | aplicação | `timeout` passado ao SDK por feature em `main.py`: 12 s para F1, F2 (até o primeiro trecho) e F4; 90 s por lote em F3, mais o prazo de 600 s da tarefa |
+| orçamento total de latência | aplicação | `timeout` passado ao SDK por feature em `main.py`: 12 s para F1, F2 (até o primeiro trecho) e F4; 50 s por lote em F3, mais o prazo de 55 s da tarefa (que cobre os 3 destinos × 15 s do gateway) |
 | sem circuit breaker | gateway | `disable_cooldowns: true`: fora de escopo; cada requisição percorre a mesma cadeia, o que deixa o comportamento previsível em `/admin/calls` |
 
 **Número máximo de tentativas por destino: 2** no primário, 2 no fallback técnico e 2 no modelo fraco (onde existe). Timeout conta 1 tentativa (não se repete). Pior caso de F1 com todos os destinos em `error_500`: 6 chamadas; com o primário em `timeout`: 1 chamada de 3 s e o sucesso no backup.

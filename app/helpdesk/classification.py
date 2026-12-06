@@ -18,7 +18,17 @@ class TicketClassifier:
 
     async def classify(self, ticket: TicketInput) -> Classification:
         answer = await self._gateway.complete(self._capability, "classify", ticket.text, self._timeout)
-        data = json.loads(answer)
+        data = _json_object(answer)
         if data.get("category") not in CATEGORIES or data.get("priority") not in PRIORITIES:
             raise InvalidModelOutput("Classificação fora dos valores permitidos")
-        return Classification(ticket_id=ticket.ticket_id, **data)
+        return Classification(ticket_id=ticket.ticket_id, category=data["category"], priority=data["priority"])
+
+
+def _json_object(answer: str | None) -> dict:
+    try:
+        data = json.loads(answer or "")
+    except json.JSONDecodeError:
+        data = None
+    if not isinstance(data, dict):
+        raise InvalidModelOutput("Classificação fora dos valores permitidos")
+    return data

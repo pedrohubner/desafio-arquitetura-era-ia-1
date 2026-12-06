@@ -18,8 +18,20 @@ class OrderExtractor:
 
     async def extract(self, ticket: TicketInput) -> OrderData:
         answer = await self._gateway.complete(self._capability, "extract", ticket.text, self._timeout)
-        data = json.loads(answer)
-        order_number = data.get("order_number")
-        if order_number is not None and not ORDER_FORMAT.match(order_number):
+        data = _json_object(answer)
+        order_number, product = data.get("order_number"), data.get("product")
+        if order_number is not None and not (isinstance(order_number, str) and ORDER_FORMAT.match(order_number)):
             raise InvalidModelOutput("Número de pedido em formato inválido")
-        return OrderData(ticket_id=ticket.ticket_id, order_number=order_number, product=data.get("product"))
+        if product is not None and not isinstance(product, str):
+            raise InvalidModelOutput("Produto em formato inválido")
+        return OrderData(ticket_id=ticket.ticket_id, order_number=order_number, product=product)
+
+
+def _json_object(answer: str | None) -> dict:
+    try:
+        data = json.loads(answer or "")
+    except json.JSONDecodeError:
+        data = None
+    if not isinstance(data, dict):
+        raise InvalidModelOutput("Extração fora do formato esperado")
+    return data

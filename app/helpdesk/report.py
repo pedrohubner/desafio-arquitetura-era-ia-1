@@ -2,7 +2,7 @@ import asyncio
 import json
 from collections.abc import Callable
 
-from .errors import InvalidRequest
+from .errors import InvalidModelOutput, InvalidRequest
 from .ports import LLMGateway, TicketSource
 from .schemas import PeriodInput, Topic, TopicsReport
 
@@ -27,7 +27,8 @@ class TopicsReporter:
 
     async def topics(self, period: PeriodInput, on_progress: Progress = lambda done, total: None) -> TopicsReport:
         self.check(period)
-        selected = self._tickets.in_period(period.start, period.end)
+        # Leitura do arquivo fora do event loop, para não travar as outras requisições.
+        selected = await asyncio.to_thread(self._tickets.in_period, period.start, period.end)
         batches = [selected[i:i + self._tickets_per_call] for i in range(0, len(selected), self._tickets_per_call)]
         on_progress(0, len(selected))
 
@@ -43,7 +44,10 @@ class TopicsReporter:
                 answer = await self._gateway.complete(self._capability, "topics", content, self._timeout)
             done += len(batch)
             on_progress(done, len(selected))
-            return json.loads(answer)["topics"]
+            try:
+                return [Topic(**item).model_dump() for item in json.loads(answer or "")["topics"]]
+            except (ValueError, TypeError, KeyError) as error:
+                raise InvalidModelOutput("Resumo de temas fora do formato esperado") from error
 
         async with asyncio.TaskGroup() as group:
             tasks = [group.create_task(summarize(batch)) for batch in batches]

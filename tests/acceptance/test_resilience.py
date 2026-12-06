@@ -125,3 +125,28 @@ def test_f3_com_os_dois_providers_fora_chega_a_failed_em_ate_60s(client, provide
     assert response.json()["state"] == "failed"
     assert response.json()["reason"]
     assert elapsed <= 60
+
+
+def test_f1_com_os_dois_providers_travados_falha_explicitamente_em_ate_15s(client, provider):
+    provider.fail("openai", "timeout")
+    provider.fail("anthropic", "timeout")
+
+    started = time.monotonic()
+    response = client.post("/tickets/classification", json=TICKET)
+
+    assert time.monotonic() - started <= 15
+    assert response.status_code == 503
+    assert response.json()["detail"]
+
+
+def test_f3_com_os_dois_providers_travados_chega_a_failed_em_ate_60s(client, provider):
+    provider.fail("openai", "timeout")
+    provider.fail("anthropic", "timeout")
+
+    accepted = client.post("/reports/topics", json={"start": "2026-08-01", "end": "2026-08-31"})
+    response, elapsed = wait_report(client, accepted.headers["location"], limit=65)
+
+    assert response.status_code == 200
+    assert response.json()["state"] == "failed"
+    assert response.json()["reason"]
+    assert elapsed <= 60
