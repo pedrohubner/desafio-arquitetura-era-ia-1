@@ -3,6 +3,13 @@ from datetime import date
 from pydantic import BaseModel, Field
 
 
+class Ticket(BaseModel):
+    """Um ticket já aberto, como o relatório de temas o enxerga."""
+
+    id: str
+    text: str
+
+
 class TicketInput(BaseModel):
     ticket_id: str = Field(min_length=1)
     text: str = Field(min_length=1)
